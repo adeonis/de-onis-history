@@ -1,1 +1,69 @@
-<!doctype html><meta name="robots" content="noindex,nofollow"><title>Private collection</title><p>Preparing the collection.</p>
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Family history · Private collection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f6ed;color:#1d4034;font:15px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif}
+main{display:grid;place-items:center;min-height:100vh;min-height:100svh;padding:18px}
+section{width:min(430px,100%);text-align:center;padding:40px clamp(20px,6vw,48px) 32px;background:#fffdf7;border:1px solid #dcd8c9;border-radius:5px;box-shadow:0 18px 52px #42341b0b}
+svg{color:#876034;display:block;margin:0 auto 22px}small{font-size:10px;letter-spacing:.21em;text-transform:uppercase;color:#876034;font-weight:600}
+h1{font:normal 44px/1 Georgia,serif;letter-spacing:-.055em;margin:11px 0 33px}
+label{display:block;text-align:left;font-size:14px;margin-bottom:7px}
+input,button{font:inherit;border-radius:6px;cursor:pointer}input{cursor:text;padding:13px 63px 13px 12px;background:#fffefb;border:1px solid #c8cabc;width:100%;font-size:16px;color:#1d4034}
+button{background:#1f4c3f;color:white;border:0;padding:14px 8px;width:100%;margin-top:14px}
+button:hover{background:#356550}button:disabled{opacity:.65}
+div{position:relative}#reveal{position:absolute;top:5px;right:3px;font-size:13px;padding:10px;background:none;color:#225448;width:auto;margin:0}#status{min-height:22px;font-size:14px;margin:15px 0 0;color:#82432e}
+:focus-visible{outline:2px solid #9a713c;outline-offset:3px}
+</style></head><body>
+<main><section>
+<svg viewBox="0 0 44 52" width="48" height="56" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path d="M3 4Q22 0 41 4V25Q41 40 22 49Q3 40 3 25Z M22 41V13M22 32L9 21M22 32L35 21M22 22L13 13M22 22L31 13M16 41Q22 37 28 41"/><path fill="currentColor" stroke="none" d="M22 17Q16 11 22 6Q28 11 22 17M16 17Q8 17 9 9Q17 9 16 17M28 17Q36 17 35 9Q27 9 28 17M15 26Q7 26 7 18Q15 18 15 26M29 26Q37 26 37 18Q29 18 29 26M19 35Q10 37 10 30Q17 29 19 35M25 35Q34 37 34 30Q27 29 25 35"/></svg>
+<small>Private collection</small><h1>Family history</h1>
+<form id="unlock"><label for="entry">Family password</label><div><input id="entry" type="password" required autocomplete="current-password" autocapitalize="off" spellcheck="false"><button id="reveal" type="button">Show</button></div>
+<button id="enter" type="submit">Open the archive &nbsp; →</button>
+<p id="status" role="status"></p></form><noscript>Enable JavaScript to open this collection.</noscript>
+</section></main>
+<script>
+(()=>{
+const form=document.querySelector('#unlock'),input=document.querySelector('#entry'),enter=document.querySelector('#enter'),show=document.querySelector('#reveal'),status=document.querySelector('#status');
+show.onclick=()=>{input.type=input.type==='password'?'text':'password';show.textContent=input.type==='password'?'Show':'Hide'};
+async function read(name,key){
+ if(!/^[0-9a-f]{32}\.bin$/.test(name))throw Error('Invalid object');
+ const res=await fetch('./'+name,{credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!res.ok)throw Error('File unavailable');
+ const bytes=new Uint8Array(await res.arrayBuffer());
+ return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12));
+}
+form.onsubmit=async e=>{
+ e.preventDefault(); if(enter.disabled)return;
+ if(!crypto.subtle){status.textContent='Open this page in a browser using HTTPS.';return}
+ enter.disabled=true;status.textContent='Opening the collection…';
+ try{
+ const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(input.value.trim()),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:1000000,salt:Uint8Array.from('fc32ea80942799f66cfc39f3ac93fc75'.match(/../g),s=>parseInt(s,16))},material,{name:'AES-GCM',length:256},false,['decrypt']);
+ const html=new TextDecoder().decode(await read('4724438cd1d9c79db4f351098f6f47cb.bin',key));
+ input.value='';
+ const doc=new DOMParser().parseFromString(html,'text/html');
+ const code=doc.querySelector('script:last-of-type').textContent;
+ doc.querySelector('script:last-of-type').remove();
+ const cache=new Map();
+ async function photo(im){
+  const name=im.dataset.photo;
+  if(!name||im.hasAttribute('src'))return;
+  if(!cache.has(name))cache.set(name,read(name,key).then(data=>URL.createObjectURL(new Blob([data],{type:'image/jpeg'}))));
+  try{im.src=await cache.get(name)}catch{cache.delete(name);im.style.opacity=1;im.alt='Image unavailable. Tap to retry.';im.onclick=()=>photo(im)}
+ }
+ const lazy=new IntersectionObserver(entries=>{for(const x of entries)if(x.isIntersecting){lazy.unobserve(x.target);photo(x.target)}},{rootMargin:'400px'});
+ const observe=el=>el.loading==='lazy'?lazy.observe(el):photo(el);
+ const watcher=new MutationObserver(changes=>{for(const change of changes)for(const node of change.addedNodes)if(node.nodeType===1){if(node.matches('img[data-photo]'))observe(node);node.querySelectorAll('img[data-photo]').forEach(observe)}});
+ document.title=doc.title;
+ document.head.querySelector('style').textContent=doc.head.querySelector('style').textContent;
+ document.body.replaceChildren(...Array.from(doc.body.children));
+ watcher.observe(document.body,{childList:true,subtree:true});
+ const app=document.createElement('script');app.textContent=code;document.body.appendChild(app);
+ window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+ }catch(err){enter.disabled=false;status.textContent=err.name==='OperationError'?'That password didn’t work. Please try again.':'Could not open the archive. Check your connection and try again.';input.focus();input.select()}
+};
+})();
+</script></body></html>
